@@ -2,8 +2,8 @@ import Foundation
 import RoomPlan
 import SwiftUI
 
-/// 驱动 RoomPlan 的扫描会话：开始 / 暂停 / 导出 USDZ。
-@MainActor
+/// 驱动 RoomPlan 的扫描会话：开始 / 停止 / 导出 USDZ。
+/// 注意：RoomCaptureViewDelegate 继承自 NSCoding，所以这个类必须实现 encode(with:) 与 init?(coder:)。
 final class RoomCaptureModel: NSObject, ObservableObject {
     @Published var isScanning = false
     @Published var isProcessing = false
@@ -12,6 +12,16 @@ final class RoomCaptureModel: NSObject, ObservableObject {
     @Published var wallCount = 0
 
     private var captureView: RoomCaptureView?
+
+    override init() {
+        super.init()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init()
+    }
+
+    func encode(with coder: NSCoder) {}
 
     func attach(_ view: RoomCaptureView) {
         guard captureView == nil else { return }
@@ -26,6 +36,7 @@ final class RoomCaptureModel: NSObject, ObservableObject {
         errorText = nil
         wallCount = 0
         isScanning = true
+        isProcessing = false
         session.run(configuration: RoomCaptureSession.Configuration())
     }
 
@@ -41,7 +52,8 @@ final class RoomCaptureModel: NSObject, ObservableObject {
         errorText = nil
     }
 
-    private func export(_ room: CapturedRoom) {
+    fileprivate func handle(room: CapturedRoom) {
+        wallCount = room.walls.count
         do {
             let name = "Room-\(Int(Date().timeIntervalSince1970)).usdz"
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
@@ -52,39 +64,45 @@ final class RoomCaptureModel: NSObject, ObservableObject {
         }
         isProcessing = false
     }
+
+    fileprivate func fail(_ error: Error) {
+        errorText = error.localizedDescription
+        isProcessing = false
+        isScanning = false
+    }
 }
 
 extension RoomCaptureModel: RoomCaptureViewDelegate {
-    nonisolated func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
+    func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
         if let error {
-            Task { @MainActor in self.errorText = error.localizedDescription }
+            DispatchQueue.main.async { self.fail(error) }
             return false
         }
         return true
     }
 
-    nonisolated func captureView(didPresent processedResult: CapturedRoom, error: Error?) {
-        Task { @MainActor in
+    func captureView(didPresent processedResult: CapturedRoom, error: Error?) {
+        DispatchQueue.main.async {
             if let error {
-                self.errorText = error.localizedDescription
-                self.isProcessing = false
-                return
+                self.fail(error)
+            } else {
+                self.handle(room: processedResult)
             }
-            self.wallCount = processedResult.walls.count
-            self.export(processedResult)
         }
     }
 }
 
 extension RoomCaptureModel: RoomCaptureSessionDelegate {
-    nonisolated func captureSession(_ session: RoomCaptureSession, didUpdate room: CapturedRoom) {
+    func captureSession(_ session: RoomCaptureSession, didUpdate room: CapturedRoom) {
         let walls = room.walls.count
-        Task { @MainActor in self.wallCount = walls }
+        DispatchQueue.main.async { self.wallCount = walls }
     }
 
-    nonisolated func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: Error?) {
-        Task { @MainActor in
-            if let error { self.errorText = error.localizedDescription }
+    func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: Error?) {
+        DispatchQueue.main.async {
+            if let error {
+                self.errorText = error.localizedDescription
+            }
             self.isScanning = false
         }
     }
@@ -119,13 +137,11 @@ struct RoomScanView: View {
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
                 }
 
-                HStack(spacing: 10) {
-                    Text("\(model.wallCount) 面墙")
-                        .font(.footnote.monospacedDigit())
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(.ultraThinMaterial, in: Capsule())
-                }
+                Text("\(model.wallCount) 面墙")
+                    .font(.footnote.monospacedDigit())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: Capsule())
 
                 Button {
                     if model.isScanning {
@@ -140,7 +156,7 @@ struct RoomScanView: View {
                         .padding(.vertical, 16)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(model.isProcessing && !model.isScanning)
+                .disabled(model.isProcessing)
                 .padding(.horizontal, 24)
             }
             .padding(.bottom, 24)
