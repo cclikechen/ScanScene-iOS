@@ -44,6 +44,8 @@ iOS 应用只能在 macOS 上用 Xcode 编译、签名、安装到真机。这�
 
 > 如果你仍然想要虚拟机方案：DrDonk 的 **OC4VM** 是唯一现实选项（支持 AMD 主机、免补丁），但模拟器依然起不来。
 
+> **CI 运行提示**：workflow 用的是 `macos-15-intel`。arm64 的 macOS runner 经常排队十几分钟后失败（`The job was not acquired by Runner`），Intel 池基本秒起，编译产物完全一样。
+
 > **不想买 Mac 也能开工**：编辑在 Windows、编译交给 GitHub Actions 的 macOS 机器、签名装机用 AltStore（Windows 版）。完整方案见 [docs/WINDOWS.md](docs/WINDOWS.md)，workflow 已经配好（`.github/workflows/ios.yml`）。
 
 ---
