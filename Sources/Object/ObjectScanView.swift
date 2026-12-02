@@ -143,7 +143,7 @@ final class ObjectCaptureController: ObservableObject {
                 let session = try PhotogrammetrySession(input: images, configuration: configuration)
                 try session.process(requests: [.modelFile(url: output)])
 
-                for await event in session.outputs {
+                for try await event in session.outputs {
                     switch event {
                     case .requestProgress(_, let fraction):
                         self.progress = fraction
