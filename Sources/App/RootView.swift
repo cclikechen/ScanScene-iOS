@@ -6,6 +6,9 @@ struct RootView: View {
             RoomScanView()
                 .tabItem { Label("房间", systemImage: "square.dashed") }
 
+            ObjectScanView()
+                .tabItem { Label("物体", systemImage: "cube.transparent") }
+
             AboutView()
                 .tabItem { Label("说明", systemImage: "info.circle") }
         }
